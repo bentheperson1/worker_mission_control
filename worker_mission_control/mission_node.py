@@ -73,6 +73,7 @@ class MissionNode(Node):
 		self.flight_client = self.create_client(FlightCommand, "/dexi/flight/command")
 
 		self.go_service = self.create_service(Trigger, "~/go", self.on_go)
+		self.reset_mission_service = self.create_service(Trigger, "~/reset_mission", self.on_reset_mission)
 
 		self.position_sub = self.create_subscription(VehicleLocalPosition, "/fmu/out/vehicle_local_position", self.on_position, px4_qos)
 		self.megadrone_sub = self.create_subscription(String, "/megadrone/incoming", self.on_megadrone_msg, 10)
@@ -83,6 +84,28 @@ class MissionNode(Node):
 			raise RuntimeError("/dexi/flight/command is not available; is the offboard manager running?")
 
 		self.tick_timer = self.create_timer(self.tick_rate, self.on_tick)
+
+	def destroy_node(self):
+		if self.task is not None and not self.task.done():
+			self.task.cancel()
+
+		super().destroy_node()
+
+	def on_reset_mission(self, request, response):
+		if self.task is not None and not self.task.done():
+			self.task.cancel()
+
+		self.phase = -1
+		self.phase_requested = 0
+
+		self.set_parameters([rclpy.parameter.Parameter("mission_phase", rclpy.Parameter.Type.INTEGER, 0)])
+
+		self.get_logger().info("mission reset")
+  
+		if self.flying:
+			self.get_logger().warn("mission reset while flying, landing and disarming")
+			self.executor.create_task(self.flight("land", timeout=self.land_timeout, check=False))
+			self.executor.create_task(self.flight("disarm", check=False))
 
 	def send_megadrone_message(self, message):
 		msg = String()
@@ -198,12 +221,6 @@ class MissionNode(Node):
 		self.tick_waiters.append(future)
 		await future
 
-	async def sleep(self, seconds):
-		end = self.now() + seconds
-
-		while self.now() < end:
-			await self.tick()
-
 	async def wait_until(self, condition, timeout=None, name="condition"):
 		start = self.now()
 
@@ -215,7 +232,7 @@ class MissionNode(Node):
 
 	async def wait_for_go(self, prompt="waiting for go"):
 		self.go_received = False
-		self.get_logger().info(f"{prompt}: ros2 service call /mission_node/go std_srvs/srv/Trigger")
+		self.get_logger().info(f"{prompt}: press \"G\" on the mission control keyboard to continue")
 
 		await self.wait_until(lambda: self.go_received)
 
