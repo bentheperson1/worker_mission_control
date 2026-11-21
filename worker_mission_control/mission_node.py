@@ -101,11 +101,15 @@ class MissionNode(Node):
 		self.set_parameters([rclpy.parameter.Parameter("mission_phase", rclpy.Parameter.Type.INTEGER, 0)])
 
 		self.get_logger().info("mission reset")
-  
+
 		if self.flying:
 			self.get_logger().warn("mission reset while flying, landing and disarming")
-			self.executor.create_task(self.flight("land", timeout=self.land_timeout, check=False))
-			self.executor.create_task(self.flight("disarm", check=False))
+			self.executor.create_task(self.abort)
+
+		response.success = True
+		response.message = "mission reset"
+
+		return response
 
 	def send_megadrone_message(self, message):
 		msg = String()
