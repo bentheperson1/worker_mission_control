@@ -1,6 +1,8 @@
-# worker_mission_control
+# Worker Drone Control
 
 ROS2 node controlling the full worker drone mission profile for the helicarrier project: takeoff, transit to target coordinates, carrier-drone avoidance, AprilTag-based precision descent, and landing.
+
+For the command-and-control codebase, refer to [Helicarrier](https://github.com/bentheperson1/helicarrier)
 
 ## Package Info
 
